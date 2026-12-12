@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -140,6 +141,7 @@ fun TunnelExcavationMapScreen(color: Color, onBack: () -> Unit, onNavigate: (Str
     var showTunnel by remember { mutableStateOf(TunnelLayerPrefs.showTunnel(context)) }
     var showReport by remember { mutableStateOf(TunnelLayerPrefs.showReport(context)) }
     var showOverlay by remember { mutableStateOf(TunnelLayerPrefs.showOverlay(context)) }
+    var showManualList by remember { mutableStateOf(false) }
     var showEvents by remember { mutableStateOf(TunnelLayerPrefs.showEvents(context)) }
     var infoTunnelPt by remember { mutableStateOf<TunnelReportStore.TunnelPoint?>(null) }
     var crosshairMode by remember { mutableStateOf(false) }
@@ -630,6 +632,15 @@ fun TunnelExcavationMapScreen(color: Color, onBack: () -> Unit, onNavigate: (Str
                                     Icon(Icons.Outlined.Add, "نقطه", tint = if (crosshairMode) color else Color.White, modifier = Modifier.size(22.dp))
                                 }
                                 Text("نقطه", color = if (crosshairMode) color else Color.White, fontSize = 9.sp)
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                IconButton(
+                                    onClick = { showManualList = true },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(Icons.Outlined.List, "نقاط دستی", tint = Color.White, modifier = Modifier.size(22.dp))
+                                }
+                                Text("دستی", color = Color.White, fontSize = 9.sp)
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 IconButton(
@@ -1130,42 +1141,56 @@ fun TunnelExcavationMapScreen(color: Color, onBack: () -> Unit, onNavigate: (Str
             }
         }
 
-        if (overlays.isNotEmpty()) {
-            Text("نقاط دستی/GPS", color = TextPrimary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp))
-            LazyColumn(
-                Modifier.fillMaxWidth().heightIn(max = 140.dp).padding(horizontal = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                items(overlays, key = { it.id }) { p ->
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (p.id == selectedId) color.copy(alpha = 0.2f) else SurfaceColor,
-                        onClick = { selectedId = p.id },
-                        modifier = Modifier.fillMaxWidth()
+
+    }
+
+    
+    if (showManualList) {
+        AlertDialog(
+            onDismissRequest = { showManualList = false },
+            title = { Text("نقاط دستی / GPS") },
+            text = {
+                if (overlays.isEmpty()) {
+                    Text("نقطه دستی ثبت نشده", color = TextSecondary)
+                } else {
+                    LazyColumn(
+                        Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("${p.id} — ${p.d}", color = TextPrimary, fontSize = 13.sp)
-                                Text(
-                                    formatEn("X=%.2f Y=%.2f Z=%.2f KM=%.3f", p.x, p.y, p.z, p.km),
-                                    color = TextSecondary, fontSize = 11.sp
-                                )
+                        items(overlays, key = { it.id }) { p ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (p.id == selectedId) color.copy(alpha = 0.2f) else SurfaceColor,
+                                onClick = { selectedId = p.id },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("${p.id} — ${p.d}", color = TextPrimary, fontSize = 13.sp)
+                                        Text(
+                                            formatEn("X=%.2f Y=%.2f Z=%.2f KM=%.3f", p.x, p.y, p.z, p.km),
+                                            color = TextSecondary, fontSize = 11.sp
+                                        )
+                                    }
+                                    IconButton(onClick = {
+                                        openAddAt(p.x, p.y, p.id, p.d)
+                                        draftZ = formatEn("%.3f", p.z)
+                                        draftKm = formatEn("%.3f", p.km)
+                                        showManualList = false
+                                    }) { Icon(Icons.Outlined.Edit, null, tint = color) }
+                                    IconButton(onClick = {
+                                        MapOverlayStore.delete(context, p.id)
+                                        overlays = MapOverlayStore.all(context)
+                                        if (selectedId == p.id) selectedId = null
+                                    }) { Icon(Icons.Outlined.Delete, null, tint = Color(0xFFCF6679)) }
+                                }
                             }
-                            IconButton(onClick = {
-                                openAddAt(p.x, p.y, p.id, p.d)
-                                draftZ = formatEn("%.3f", p.z)
-                                draftKm = formatEn("%.3f", p.km)
-                            }) { Icon(Icons.Outlined.Edit, null, tint = color) }
-                            IconButton(onClick = {
-                                MapOverlayStore.delete(context, p.id)
-                                overlays = MapOverlayStore.all(context)
-                                if (selectedId == p.id) selectedId = null
-                            }) { Icon(Icons.Outlined.Delete, null, tint = Color(0xFFCF6679)) }
                         }
                     }
                 }
-            }
-        }
+            },
+            confirmButton = { TextButton(onClick = { showManualList = false }) { Text("بستن") } }
+        )
     }
 
     if (showBaseDialog) {

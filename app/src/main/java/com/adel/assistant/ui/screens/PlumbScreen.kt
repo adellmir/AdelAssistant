@@ -17,6 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -679,9 +680,9 @@ private fun PlumbWorkspace(
                             isAntiAlias = true
                         }
                     )
-                    // فلش افست/رفرنس: مثبت → چپِ محور ۱→۲ ، منفی → راستِ محور ۱→۲
+                    // فلش افست/رفرنس: مثبت → راستِ محور ۱→۲ ، منفی → چپِ محور ۱→۲ (برعکس قبل)
                     val ay = y - textH * 0.7f
-                    val sign = if (mm >= 0) 1f else -1f
+                    val sign = if (mm >= 0) -1f else 1f
                     val tip = Offset(pos.x + sign * aLeftX * 28f, ay + sign * aLeftY * 28f)
                     drawArrow(Offset(pos.x, ay), tip, Color(colr))
                 }
@@ -708,8 +709,8 @@ private fun PlumbWorkspace(
                         }
                     )
                     drawContext.canvas.nativeCanvas.restore()
-                    // فلش لاین: مثبت → از ۲ به ۱ (خلاف محور) ، منفی → از ۱ به ۲ (هم‌جهت محور)
-                    val sign = if (mm >= 0) -1f else 1f
+                    // فلش لاین: مثبت → از ۱ به ۲ ، منفی → از ۲ به ۱ (برعکس قبل)
+                    val sign = if (mm >= 0) 1f else -1f
                     val tip = Offset(x + 8f + sign * aUx * 28f, pos.y + sign * aUy * 28f)
                     drawArrow(Offset(x + 8f, pos.y), tip, Color(colr))
                 }
@@ -1190,8 +1191,8 @@ private fun PlumbWorkspace(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("افست (m) — مقدار mm", fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        AdelOutlinedTextField(refT, { refT = signedFilter(it) }, label = { Text("بالا") }, modifier = Modifier.weight(1f), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
-                        AdelOutlinedTextField(refB, { refB = signedFilter(it) }, label = { Text("پایین") }, modifier = Modifier.weight(1f), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
+                        AdelOutlinedTextField(refT, { refT = signedFilter(it) }, label = { Text("بالا") }, modifier = Modifier.weight(1f).height(56.dp), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
+                        AdelOutlinedTextField(refB, { refB = signedFilter(it) }, label = { Text("پایین") }, modifier = Modifier.weight(1f).height(56.dp), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
                         AdelOutlinedTextField(
                             refV.ifBlank {
                                 val b = d(refB); val t = d(refT)
@@ -1206,8 +1207,8 @@ private fun PlumbWorkspace(
                     }
                     Text("لاین (m) — مقدار mm", fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        AdelOutlinedTextField(lineT, { lineT = signedFilter(it) }, label = { Text("بالا") }, modifier = Modifier.weight(1f), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
-                        AdelOutlinedTextField(lineB, { lineB = signedFilter(it) }, label = { Text("پایین") }, modifier = Modifier.weight(1f), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
+                        AdelOutlinedTextField(lineT, { lineT = signedFilter(it) }, label = { Text("بالا") }, modifier = Modifier.weight(1f).height(56.dp), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
+                        AdelOutlinedTextField(lineB, { lineB = signedFilter(it) }, label = { Text("پایین") }, modifier = Modifier.weight(1f).height(56.dp), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
                         AdelOutlinedTextField(
                             lineV.ifBlank {
                                 val b = d(lineB); val t = d(lineT)
@@ -1423,15 +1424,15 @@ private fun buildPlumbDxf(p: PlumbProject, mode: String, beforeAfter: Boolean): 
         reading.computedRefMm()?.let { mm ->
             val aci = valAci(mm)
             text("VAL_REF", cx, cy + 0.28, 0.18, fmtMm(mm), aci)
-            // افست مثبت → چپ محور ۱→۲ ، منفی → راست
-            val sign = if (mm >= 0) 1.0 else -1.0
+            // افست مثبت → راست محور ۱→۲ ، منفی → چپ (برعکس قبل)
+            val sign = if (mm >= 0) -1.0 else 1.0
             arrow("ARROW_REF", cx, cy + 0.12, sign * aLx, sign * aLy, 0.22, aci)
         }
         reading.computedLineMm()?.let { mm ->
             val aci = valAci(mm)
             text("VAL_LINE", cx + 0.28, cy, 0.18, fmtMm(mm), aci)
-            // لاین مثبت → ۲→۱ (خلاف محور) ، منفی → ۱→۲
-            val sign = if (mm >= 0) -1.0 else 1.0
+            // لاین مثبت → ۱→۲ ، منفی → ۲→۱ (برعکس قبل)
+            val sign = if (mm >= 0) 1.0 else -1.0
             arrow("ARROW_LINE", cx + 0.12, cy, sign * aUx, sign * aUy, 0.22, aci)
         }
         if (beforeAfter && mode == "control") {

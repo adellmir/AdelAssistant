@@ -8,6 +8,7 @@ import com.adel.assistant.data.LocationStore
 import com.adel.assistant.data.rememberCompassHeading
 import com.adel.assistant.ui.CompassDial
 import com.adel.assistant.data.GeoExport
+import com.adel.assistant.data.KmlParser
 import com.adel.assistant.data.PointConverter
 import com.adel.assistant.data.Map2Session
 import com.adel.assistant.data.SurveyPoint
@@ -462,10 +463,11 @@ LaunchedEffect(profileMode) {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@forEach
                 val rawName = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "drawing.dxf" } ?: "drawing.dxf"
                 val lower = rawName.lowercase()
-                val text = bytes.toString(Charsets.UTF_8)
-                val isKml = lower.endsWith(".kml") || lower.endsWith(".kmz") ||
+                val isKmz = lower.endsWith(".kmz") || (bytes.size >= 2 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte() && lower.contains("kmz"))
+                val text = if (isKmz) "" else bytes.toString(Charsets.UTF_8)
+                val isKml = lower.endsWith(".kml") || isKmz ||
                     (text.trimStart().startsWith("<?xml") && text.contains("<kml", true))
-                val model = if (isKml) KmlParser.toDxfModel(KmlParser.parseBytes(bytes, rawName, zone))
+                val model = if (isKml) KmlParser.toDxfModel(KmlParser.parseBytes(bytes, rawName.ifBlank { if (isKmz) "import.kmz" else "import.kml" }, zone))
                             else DxfParser.parse(text)
                 if (!model.isEmpty) {
                     added += ViewerDrawing(nextDrawingId + added.size, rawName, model)
@@ -784,6 +786,53 @@ LaunchedEffect(profileMode) {
             return true
         }
         message = "خطا در ذخیره DXF"
+        return false
+    }
+
+
+    fun collectSurveyFromDrawings(): Pair<List<SurveyPoint>, List<List<SurveyPoint>>> {
+        val pts = mutableListOf<SurveyPoint>()
+        val linesOut = mutableListOf<List<SurveyPoint>>()
+        var i = 1
+        drawings.filter { it.visible }.forEach { d ->
+            d.model.circles.forEach { c ->
+                pts += SurveyPoint("P${i++}", c.x, c.y, 0.0, c.layer)
+            }
+            d.model.lines.forEach { ln ->
+                val a = SurveyPoint("L${i}", ln.x1, ln.y1, 0.0, ln.layer)
+                val b = SurveyPoint("L${i + 1}", ln.x2, ln.y2, 0.0, ln.layer)
+                i += 2
+                linesOut += listOf(a, b)
+                pts += a
+                pts += b
+            }
+        }
+        try {
+            Map2Session.allPoints().forEach { mp ->
+                pts += mp.toSurvey()
+            }
+        } catch (_: Exception) {}
+        return pts.distinctBy { "${it.x},${it.y}" } to linesOut
+    }
+
+
+    fun saveCombinedKml(nameIn: String): Boolean {
+        val name = nameIn.trim().ifBlank { "map_export" }.let {
+            if (it.lowercase().endsWith(".kml")) it else "$it.kml"
+        }
+        val (pts, lines) = collectSurveyFromDrawings()
+        if (pts.isEmpty() && lines.isEmpty()) {
+            message = "چیزی برای خروجی KML نیست"
+            return false
+        }
+        val body = GeoExport.toKml(pts, name.removeSuffix(".kml"), zone, lines = lines)
+        val uri = ExportHub.exportText(context, name, body, "application/vnd.google-earth.kml+xml")
+        if (uri != null) {
+            docDirty = false
+            message = "ذخیره KML: $name (${pts.size} نقطه)"
+            return true
+        }
+        message = "خطا در ذخیره KML"
         return false
     }
 
@@ -2207,7 +2256,7 @@ if (zoomWindowMode) {
                             ) {
                                 when (menuGroup) {
                                     0 -> { // فایل
-                                        GlassIcon(Icons.Filled.FolderOpen, "ورود") { openFile.launch(arrayOf("*/*", "application/dxf", "text/*")); closeMenus() }
+                                        GlassIcon(Icons.Filled.FolderOpen, "ورود") { openFile.launch(arrayOf("*/*", "application/dxf", "text/*", "application/vnd.google-earth.kml+xml", "application/vnd.google-earth.kmz", "application/xml")); closeMenus() }
                                         IconSep()
                                         GlassIcon(Icons.Filled.Save, "ذخیره") { showSaveDxfDialog = true; closeMenus() }
                                         if (!map2Mode) {
@@ -3094,7 +3143,7 @@ if (zoomWindowMode) {
                         onBack()
                     }) { Text("۲. خیر — همه چیز پاک شود", color = Color(0xFFC62828)) }
                     TextButton(onClick = {
-                        // ۳. ذخیره
+                        // ۳. ذخیره DXF
                         showExitSaveDialog = false
                         if (openedDxfName != null) {
                             if (saveCombined(openedDxfName!!)) onBack()
@@ -3102,7 +3151,17 @@ if (zoomWindowMode) {
                         } else {
                             showSaveDxfDialog = true
                         }
-                    }) { Text("۳. ذخیره شود") }
+                    }) { Text("۳. ذخیره DXF") }
+                    TextButton(onClick = {
+                        // ۴. ذخیره KML
+                        showExitSaveDialog = false
+                        val base = (openedDxfName ?: saveDxfName).ifBlank { "map_export" }
+                            .removeSuffix(".dxf").removeSuffix(".DXF").removeSuffix(".kml").removeSuffix(".KML")
+                        if (saveCombinedKml(base)) onBack()
+                        else {
+                            message = "ذخیره KML ناموفق — از منوی خروجی استفاده کنید"
+                        }
+                    }) { Text("۴. ذخیره KML") }
                 }
             },
             dismissButton = {
